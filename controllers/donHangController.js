@@ -628,11 +628,30 @@ exports.updateDonHang = async (req, res) => {
         if (!donHangHienTai) {
             return res.status(404).json({ success: false, message: "Không tìm thấy đơn hàng" });
         }
-        if (donHangHienTai.trangThai === "Đã giao" || donHangHienTai.daXuatHoaDon) {
+        if (donHangHienTai.trangThai === "Đã giao") {
             return res.status(400).json({
                 success: false,
-                message: "Không thể chỉnh sửa đơn hàng đã xuất hóa đơn hoặc đã giao",
+                message: "Không thể chỉnh sửa đơn hàng đã giao",
             });
+        }
+
+        if (donHangHienTai.daXuatHoaDon) {
+            const allowedFields = ["henGiao", "lyDoHenLai"];
+            const disallowedFields = Object.keys(updateData).filter((field) => !allowedFields.includes(field));
+            if (disallowedFields.length > 0 || !Object.prototype.hasOwnProperty.call(updateData, "henGiao")) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Đơn hàng đã xuất hóa đơn chỉ cho phép sửa giờ hẹn giao",
+                });
+            }
+
+            const newDeliveryTime = updateData.henGiao ? new Date(updateData.henGiao).getTime() : NaN;
+            if (!Number.isFinite(newDeliveryTime)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Giờ hẹn giao không hợp lệ",
+                });
+            }
         }
 
         const deliveryTimePermission = "/don-hang/sua-gio-giao";
