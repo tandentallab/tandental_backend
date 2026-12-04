@@ -418,10 +418,10 @@ exports.getPhieuThuById = async (req, res) => {
     const NHA_KHOA_DETAIL = "hoVaTen tenGiaoDich soDienThoai email moTa diaChiCuThe quanHuyen tinh quocGia";
 
     const phieuThu = await PhieuThu.findById(id)
+      .populate("nhaKhoa", NHA_KHOA_DETAIL)
       .populate({
         path: "danhSachHoaDon.hoaDon",
         select: "soHoaDon ngayXuatHoaDon createdAt nhaKhoa giaTriThanhToan daThanhToan conLai trangThai",
-        populate: { path: "nhaKhoa", select: NHA_KHOA_DETAIL },
       })
       .populate("nguoiTao", "hoVaTen HoTenNV")
       .lean();
@@ -430,14 +430,24 @@ exports.getPhieuThuById = async (req, res) => {
       return res.status(404).json({ success: false, message: "Không tìm thấy phiếu thu" });
     }
 
-    // Cùng shape với API danh sách để panel/modal dùng chung
-    const nhaKhoaInfo = phieuThu.nhaKhoa
-      ? await mongoose.model("NhaKhoa").findById(phieuThu.nhaKhoa).select(NHA_KHOA_DETAIL).lean()
-      : phieuThu.danhSachHoaDon?.[0]?.hoaDon?.nhaKhoa || null;
+    // Chỉ truy vấn nha khoa riêng cho phiếu cũ chưa lưu trực tiếp nhaKhoa.
+    const nhaKhoaInfo =
+      phieuThu.nhaKhoa ||
+      (phieuThu.danhSachHoaDon?.[0]?.hoaDon?.nhaKhoa
+        ? await mongoose.model("NhaKhoa")
+            .findById(phieuThu.danhSachHoaDon[0].hoaDon.nhaKhoa)
+            .select(NHA_KHOA_DETAIL)
+            .lean()
+        : null);
 
     res.json({
       success: true,
-      data: { ...phieuThu, nhaKhoaInfo, nguoiTaoInfo: phieuThu.nguoiTao || null },
+      data: {
+        ...phieuThu,
+        nhaKhoa: phieuThu.nhaKhoa?._id || phieuThu.nhaKhoa,
+        nhaKhoaInfo,
+        nguoiTaoInfo: phieuThu.nguoiTao || null,
+      },
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
