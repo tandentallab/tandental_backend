@@ -11,6 +11,10 @@ const generateUniqueQRCode = async () => {
       maQR += chars.charAt(Math.floor(Math.random() * chars.length));
     }
 
+    if (!/[A-Za-z]/.test(maQR)) {
+      continue;
+    }
+
     const existingQR = await PhieuBaoHanh.findOne({ maQR });
     if (!existingQR) {
       return maQR;
