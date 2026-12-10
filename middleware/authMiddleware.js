@@ -157,7 +157,8 @@ exports.checkPermission = async (req, res, next) => {
     // Chặn DELETE đơn hàng
     if (
       req.method === "DELETE" &&
-      req.baseUrl === "/api/donhang"
+      req.baseUrl === "/api/donhang" &&
+      req.route?.path === "/:id"
     ) {
       return res.status(403).json({
         message: "Chỉ Admin mới được xóa đơn hàng"

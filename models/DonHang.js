@@ -96,11 +96,6 @@ const donHangSchema = new mongoose.Schema(
             {
                 tenPhuKien: {
                     type: String,
-                    enum: [
-                        "Analog", "Cây so màu", "Dấu sơ khởi", "Giá khớp", "Gối sáp",
-                        "Hàm khung", "Hàm tháo lắp", "Hàm đối diện", "Khay lấy dấu",
-                        "Răng cũ", "Sáp cắn", "Trụ abutment"
-                    ],
                     required: true,
                 },
                 soLuong: {

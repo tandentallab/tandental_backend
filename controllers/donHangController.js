@@ -584,9 +584,9 @@ const buildChinhSuaLog = async (old, updates) => {
     if ("danhSachPhuKien" in updates) {
         const oldPK = old.danhSachPhuKien || [];
         const newPK = updates.danhSachPhuKien || [];
-        const oldMap = {};
+        const oldMap = Object.create(null);
         oldPK.forEach((p) => { oldMap[p.tenPhuKien] = p; });
-        const newMap = {};
+        const newMap = Object.create(null);
         newPK.forEach((p) => { newMap[p.tenPhuKien] = p; });
 
         for (const key of Object.keys(newMap)) {
