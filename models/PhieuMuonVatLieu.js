@@ -11,6 +11,7 @@ const phieuMuonVatLieu = new mongoose.Schema({
         enum: ["Mượn", "Cho mượn"],
         default: "Mượn"
     },
+    donHang: { type: mongoose.Schema.Types.ObjectId, ref: "DonHang" },
     nhanVien: { type: String },
     doiTac: {
         ten: { type: String },
@@ -55,7 +56,12 @@ const phieuMuonVatLieu = new mongoose.Schema({
     },
 })
 
-phieuMuonVatLieu.pre("save", async function (next) {
+phieuMuonVatLieu.index({ donHang: 1 }, {
+    unique: true,
+    partialFilterExpression: { donHang: { $type: "objectId" }, trangThaiTra: "Chưa trả" },
+});
+
+phieuMuonVatLieu.pre("save", async function () {
     if (this.soPhieu) return;
 
     const now = new Date();

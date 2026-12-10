@@ -80,6 +80,7 @@ exports.authorizeRoles = (...allowedRoles) => {
         "/api/nha-cung-cap": ["/nha-cung-cap"],
         "/api/ghi-chu": ["/ghi-chu"],
         "/api/kho": ["/kho"],
+      "/api/phieu-muon-vat-lieu": ["/kho"],
         "/api/chi-phi": ["/chi-phi"],
       };
 
@@ -188,6 +189,7 @@ exports.checkPermission = async (req, res, next) => {
       "/api/nha-cung-cap": ["/nha-cung-cap"],
       "/api/ghi-chu": ["/ghi-chu"],
       "/api/kho": ["/kho"],
+      "/api/phieu-muon-vat-lieu": ["/kho"],
       "/api/chi-phi": ["/chi-phi"],
     };
 

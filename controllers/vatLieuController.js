@@ -1,4 +1,5 @@
 const VatLieu = require("../models/VatLieu");
+const { LoiPhuKienImplant, chanXoaVatLieuDangMuon } = require("../utils/phuKienImplant");
 
 exports.createVatLieu = async (req, res) => {
   try {
@@ -184,11 +185,17 @@ exports.updateVatLieu = async (req, res) => {
 exports.deleteVatLieu = async (req, res) => {
   try {
     const { id } = req.params;
-    const deleted = await VatLieu.findByIdAndDelete(id);
+    const deleted = await VatLieu.db.transaction(async (session) => {
+      await chanXoaVatLieuDangMuon([id], session);
+      return VatLieu.findByIdAndDelete(id, { session });
+    });
     if (!deleted)
       return res.status(404).json({ message: "Không tìm thấy vật liệu" });
     res.json({ success: true });
   } catch (err) {
+    if (err instanceof LoiPhuKienImplant) {
+      return res.status(err.status).json({ message: err.message });
+    }
     res.status(500).json({ message: err.message });
   }
 };
@@ -203,9 +210,15 @@ exports.deleteVatLieuMany = async (req, res) => {
     if (!Array.isArray(ids) || ids.length === 0) {
       return res.status(400).json({ message: "Danh sách ID không hợp lệ" });
     }
-    const result = await VatLieu.deleteMany({ _id: { $in: ids } });
+    const result = await VatLieu.db.transaction(async (session) => {
+      await chanXoaVatLieuDangMuon(ids, session);
+      return VatLieu.deleteMany({ _id: { $in: ids } }, { session });
+    });
     res.json({ success: true, deletedCount: result.deletedCount });
   } catch (err) {
+    if (err instanceof LoiPhuKienImplant) {
+      return res.status(err.status).json({ message: err.message });
+    }
     res.status(500).json({ message: err.message });
   }
 };

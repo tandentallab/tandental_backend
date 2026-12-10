@@ -1,5 +1,6 @@
 const PhieuMuonVatLieu = require("../models/PhieuMuonVatLieu");
 const VatLieu = require("../models/VatLieu");
+const { LoiPhuKienImplant, traPhieuImplant } = require("../utils/phuKienImplant");
 
 exports.getAll = async (req, res) => {
     try {
@@ -74,7 +75,7 @@ exports.getAll = async (req, res) => {
         const total = await PhieuMuonVatLieu.countDocuments(filter);
 
         const phieuMuons = await PhieuMuonVatLieu.find(filter)
-            .select("soPhieu ngayTao loai nhanVien doiTac trangThaiNhan trangThaiTra ghiChu danhSachVatLieu")
+            .select("soPhieu ngayTao loai nhanVien doiTac trangThaiNhan trangThaiTra ghiChu danhSachVatLieu donHang")
             .populate("danhSachVatLieu.vatLieu", "tenVatLieu donViTinh")
             .sort({ ngayTao: -1 })
             .skip(skip)
@@ -156,6 +157,21 @@ exports.update = async (req, res) => {
         const phieu = await PhieuMuonVatLieu.findById(id);
         if (!phieu) {
             return res.status(404).json({ success: false, message: "Phiếu mượn không tồn tại" });
+        }
+
+        if (phieu.donHang) {
+            const fields = Object.keys(req.body);
+            if (trangThaiTra !== "Đã trả" || fields.some((field) => !["trangThaiTra", "currentRole"].includes(field))) {
+                throw new LoiPhuKienImplant("Phiếu implant chỉ cho phép xác nhận trả. Hãy sửa phụ kiện từ đơn hàng.");
+            }
+            const updated = await PhieuMuonVatLieu.db.transaction(async (session) => {
+                const active = await PhieuMuonVatLieu.findById(id).session(session);
+                if (!active) throw new LoiPhuKienImplant("Phiếu mượn không tồn tại", 404);
+                return traPhieuImplant(active, session);
+            });
+            updated.$session(null);
+            await updated.populate("danhSachVatLieu.vatLieu", "tenVatLieu maVatLieu donViTinh soLuong");
+            return res.status(200).json({ success: true, data: updated });
         }
 
         const daXuLy = phieu.trangThaiNhan === "Đã nhận" || phieu.trangThaiTra === "Đã trả";
@@ -277,6 +293,9 @@ exports.update = async (req, res) => {
 
         res.status(200).json({ success: true, data: updated });
     } catch (error) {
+        if (error instanceof LoiPhuKienImplant) {
+            return res.status(error.status).json({ success: false, message: error.message });
+        }
         res.status(500).json({
             success: false,
             message: "Lỗi khi cập nhật phiếu mượn",

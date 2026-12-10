@@ -8,6 +8,7 @@ router.post("/", verifyToken, checkPermission, donHangController.createDonHang);
 router.get("/", verifyToken, checkPermission, donHangController.getAllDonHang);
 router.get("/thong-ke", verifyToken, checkPermission, donHangController.getThongKe);
 router.get("/hen-lai", verifyToken, checkPermission, donHangController.getDonHangHenLai);
+router.get("/phu-kien-implant", verifyToken, checkPermission, donHangController.getPhuKienImplant);
 router.get("/phu-kien", verifyToken, checkPermission, phuKienController.getDanhMuc);
 router.post("/phu-kien", verifyToken, checkPermission, phuKienController.luuPhuKien);
 router.put("/phu-kien/:id", verifyToken, checkPermission, phuKienController.luuPhuKien);

@@ -5,6 +5,9 @@ const NhaKhoa = require("../models/NhaKhoa");
 const PhieuBaoHanh = require("../models/PhieuBaoHanh");
 const SanPham = require("../models/SanPham");
 const { timDongVeGia0, guiThongBaoGia0SangCrm } = require("../utils/crmThongBaoGia0");
+const DonHangDb = DonHang.db;
+const VatLieu = require("../models/VatLieu");
+const { LoiPhuKienImplant, timPhieuImplant, docPhieuImplant, dongBoPhieuImplant } = require("../utils/phuKienImplant");
 const dayjs = require("dayjs");
 const utc = require("dayjs/plugin/utc");
 const timezone = require("dayjs/plugin/timezone");
@@ -98,7 +101,8 @@ const generateMaDonHang = async () => {
 // [POST] Tạo đơn hàng mới
 exports.createDonHang = async (req, res) => {
     try {
-        const { nhaKhoa, bacSi, benhNhan, danhSachSanPham } = req.body;
+        const { phuKienImplant, ...payload } = req.body;
+        const { nhaKhoa, benhNhan, danhSachSanPham } = payload;
 
         // Kiểm tra logic Bệnh nhân
         const checkBenhNhan = await BenhNhan.findOne({ _id: benhNhan, nhaKhoa: nhaKhoa });
@@ -120,7 +124,7 @@ exports.createDonHang = async (req, res) => {
         while (retry < 3) {
             try {
                 const newDonHang = new DonHang({
-                    ...req.body,
+                    ...payload,
                     danhSachSanPham, // Chỉ lưu thông tin sản xuất, chưa snapshot giá
                     maDonHang,
                     trangThai: "Chờ xử lý",
@@ -131,22 +135,28 @@ exports.createDonHang = async (req, res) => {
                         thoiGian: new Date(),
                     }],
                 });
-                await newDonHang.save();
+                const luuDonHang = async (session) => {
+                    await newDonHang.save({ session });
+                    if (phuKienImplant !== undefined) {
+                        await dongBoPhieuImplant({
+                            donHang: newDonHang, thayDoi: phuKienImplant,
+                            nhanVien: req.user?.HoTenNV || payload.nguoiThucDuyet,
+                            session,
+                        });
+                    }
 
-                // Liên kết các ghi chú được tạo tạm thời từ form thêm mới đơn hàng
-                const { ghiChuIds } = req.body;
-                if (Array.isArray(ghiChuIds) && ghiChuIds.length > 0) {
-                    const GhiChu = require("../models/GhiChu");
-                    await GhiChu.updateMany(
-                        { _id: { $in: ghiChuIds } },
-                        {
-                            $set: {
-                                donHang: newDonHang._id,
-                                maDonHang: newDonHang.maDonHang,
-                            },
-                        }
-                    );
-                }
+                    const { ghiChuIds } = payload;
+                    if (Array.isArray(ghiChuIds) && ghiChuIds.length > 0) {
+                        const GhiChu = require("../models/GhiChu");
+                        await GhiChu.updateMany(
+                            { _id: { $in: ghiChuIds } },
+                            { $set: { donHang: newDonHang._id, maDonHang: newDonHang.maDonHang } },
+                            { session }
+                        );
+                    }
+                };
+                if (phuKienImplant !== undefined) await DonHangDb.transaction(luuDonHang);
+                else await luuDonHang();
 
                 return res.status(201).json({
                     success: true,
@@ -167,6 +177,9 @@ exports.createDonHang = async (req, res) => {
             message: "Không thể sinh mã đơn hàng duy nhất. Vui lòng thử lại.",
         });
     } catch (error) {
+        if (error instanceof LoiPhuKienImplant) {
+            return res.status(error.status).json({ success: false, message: error.message });
+        }
         res.status(500).json({
             success: false,
             message: "Lỗi khi tạo đơn hàng",
@@ -384,6 +397,14 @@ exports.getAllDonHang = async (req, res) => {
     }
 };
 
+exports.getPhuKienImplant = async (req, res) => {
+    const data = await VatLieu.find({ laPhuKienImplant: true })
+        .select("tenVatLieu maVatLieu donViTinh soLuong")
+        .sort({ tenVatLieu: 1 })
+        .lean();
+    res.json({ success: true, data });
+};
+
 // [GET] Lấy chi tiết 1 đơn hàng
 exports.getDonHangById = async (req, res) => {
     try {
@@ -391,7 +412,7 @@ exports.getDonHangById = async (req, res) => {
             .populate("nhaKhoa", "hoVaTen tenGiaoDich soDienThoai email diaChiCuThe moTa")
             .populate("bacSi", "hoVaTen soDienThoai email")
             .populate("benhNhan", "hoVaTen soHoSo soDienThoai")
-            .populate("danhSachSanPham.sanPham", "tenSanPham donGiaChung loaiTinh nhomSanPham quyTrinh baoHanhMacDinh")
+            .populate("danhSachSanPham.sanPham", "tenSanPham donGiaChung loaiTinh nhomSanPham quyTrinh baoHanhMacDinh laSanPhamImplant")
             .populate("danhSachSanPham.donHangCu")
         if (!donHang) {
             return res.status(404).json({ success: false, message: "Không tìm thấy đơn hàng" });
@@ -404,6 +425,7 @@ exports.getDonHangById = async (req, res) => {
         // Convert Mongoose doc sang object và thêm phiếu bảo hành
         const donHangObj = donHang.toObject ? donHang.toObject() : donHang;
         donHangObj.phieuBaoHanh = phieuBaoHanh || null;
+        donHangObj.phuKienImplant = await docPhieuImplant(donHang._id);
 
         res.status(200).json({ success: true, data: donHangObj });
     } catch (error) {
@@ -619,11 +641,11 @@ const buildChinhSuaLog = async (old, updates) => {
 // [PUT] Cập nhật đơn hàng
 exports.updateDonHang = async (req, res) => {
     try {
-        const { nhatKyLogEntry, nhatKyChinhSua: _nhatKy, nguoiThucDuyet: _nguoi, lichSuHenLai: _lichSu, ...updateData } = req.body;
+        const { nhatKyLogEntry, nhatKyChinhSua: _nhatKy, nguoiThucDuyet: _nguoi, lichSuHenLai: _lichSu, phuKienImplant, ...updateData } = req.body;
 
         // Lấy đơn hàng hiện tại để kiểm tra trạng thái khoá và so sánh thay đổi
         const donHangHienTai = await DonHang.findById(req.params.id)
-            .select("nhaKhoa trangThai daXuatHoaDon ngayNhan yeuCauHoanThanh henGiao bacSi chiDinhBacSi ghiChuChung ghiChuTaiChinh ghiChuSanXuat lyDoHenLai danhSachSanPham danhSachPhuKien")
+            .select("updatedAt nhaKhoa trangThai daXuatHoaDon ngayNhan yeuCauHoanThanh henGiao bacSi chiDinhBacSi ghiChuChung ghiChuTaiChinh ghiChuSanXuat lyDoHenLai danhSachSanPham danhSachPhuKien")
             .lean();
         if (!donHangHienTai) {
             return res.status(404).json({ success: false, message: "Không tìm thấy đơn hàng" });
@@ -638,7 +660,7 @@ exports.updateDonHang = async (req, res) => {
         if (donHangHienTai.daXuatHoaDon) {
             const allowedFields = ["henGiao", "lyDoHenLai"];
             const disallowedFields = Object.keys(updateData).filter((field) => !allowedFields.includes(field));
-            if (disallowedFields.length > 0 || !Object.prototype.hasOwnProperty.call(updateData, "henGiao")) {
+            if (phuKienImplant !== undefined || disallowedFields.length > 0 || !Object.prototype.hasOwnProperty.call(updateData, "henGiao")) {
                 return res.status(400).json({
                     success: false,
                     message: "Đơn hàng đã xuất hóa đơn chỉ cho phép sửa giờ hẹn giao",
@@ -723,16 +745,36 @@ exports.updateDonHang = async (req, res) => {
             }
         }
 
-        const updatedDonHang = await DonHang.findByIdAndUpdate(req.params.id, updateOp, { new: true })
-            .populate("nhaKhoa", "hoVaTen tenGiaoDich soDienThoai email diaChiCuThe")
-            .populate("bacSi", "hoVaTen soDienThoai email")
-            .populate("benhNhan", "hoVaTen soHoSo soDienThoai")
-            .populate("danhSachSanPham.sanPham", "tenSanPham donGiaChung loaiTinh nhomSanPham quyTrinh baoHanhMacDinh")
-            .populate("danhSachSanPham.donHangCu");
-
-        if (!updatedDonHang) {
+        let saved;
+        if (phuKienImplant !== undefined || "danhSachSanPham" in updateData || "nhaKhoa" in updateData) {
+            saved = await DonHangDb.transaction(async (session) => {
+                const updated = await DonHang.findOneAndUpdate(
+                    { _id: req.params.id, updatedAt: donHangHienTai.updatedAt ?? { $exists: false } },
+                    updateOp,
+                    { session, returnDocument: "after" }
+                );
+                if (!updated) throw new LoiPhuKienImplant("Đơn hàng vừa thay đổi. Vui lòng mở lại trước khi lưu.", 409);
+                await dongBoPhieuImplant({
+                    donHang: updated, donHangCu: donHangHienTai, thayDoi: phuKienImplant,
+                    nhanVien: req.user?.HoTenNV || nhatKyLogEntry?.nguoiThuc,
+                    session,
+                });
+                return updated;
+            });
+        } else {
+            saved = await DonHang.findByIdAndUpdate(req.params.id, updateOp, { returnDocument: "after" });
+        }
+        if (!saved) {
             return res.status(404).json({ success: false, message: "Không tìm thấy đơn hàng" });
         }
+        saved.$session(null);
+        const updatedDonHang = await saved.populate([
+            { path: "nhaKhoa", select: "hoVaTen tenGiaoDich soDienThoai email diaChiCuThe" },
+            { path: "bacSi", select: "hoVaTen soDienThoai email" },
+            { path: "benhNhan", select: "hoVaTen soHoSo soDienThoai" },
+            { path: "danhSachSanPham.sanPham", select: "tenSanPham donGiaChung loaiTinh nhomSanPham quyTrinh baoHanhMacDinh laSanPhamImplant" },
+            { path: "danhSachSanPham.donHangCu" },
+        ]);
 
         if (dongVeGia0.length > 0) {
             // Không chờ CRM: lỗi gửi thông báo không được làm hỏng việc lưu đơn
@@ -753,9 +795,13 @@ exports.updateDonHang = async (req, res) => {
         // Convert Mongoose doc sang object và thêm phiếu bảo hành
         const updatedDonHangObj = updatedDonHang.toObject ? updatedDonHang.toObject() : updatedDonHang;
         updatedDonHangObj.phieuBaoHanh = phieuBaoHanh || null;
+        updatedDonHangObj.phuKienImplant = await docPhieuImplant(updatedDonHang._id);
 
         res.status(200).json({ success: true, data: updatedDonHangObj });
     } catch (error) {
+        if (error instanceof LoiPhuKienImplant) {
+            return res.status(error.status).json({ success: false, message: error.message });
+        }
         res.status(500).json({ success: false, error: error.message });
     }
 };
@@ -789,7 +835,7 @@ exports.updateTrangThai = async (req, res) => {
             .populate("nhaKhoa", "hoVaTen tenGiaoDich soDienThoai email diaChiCuThe")
             .populate("bacSi", "hoVaTen soDienThoai email")
             .populate("benhNhan", "hoVaTen soHoSo soDienThoai")
-            .populate("danhSachSanPham.sanPham", "tenSanPham donGiaChung loaiTinh nhomSanPham quyTrinh baoHanhMacDinh")
+            .populate("danhSachSanPham.sanPham", "tenSanPham donGiaChung loaiTinh nhomSanPham quyTrinh baoHanhMacDinh laSanPhamImplant")
             .populate("danhSachSanPham.donHangCu");
         if (!updated) {
             return res.status(404).json({ success: false, message: "Không tìm thấy đơn hàng" });
@@ -819,7 +865,7 @@ exports.updateCongDoanStatus = async (req, res) => {
             sp.trangThaiCongDoan.push({ thuTu, trangThai });
         }
         await donHang.save();
-        await donHang.populate("danhSachSanPham.sanPham", "tenSanPham donGiaChung loaiTinh nhomSanPham quyTrinh baoHanhMacDinh");
+        await donHang.populate("danhSachSanPham.sanPham", "tenSanPham donGiaChung loaiTinh nhomSanPham quyTrinh baoHanhMacDinh laSanPhamImplant");
         res.status(200).json({ success: true, data: donHang });
     } catch (error) {
         res.status(500).json({ success: false, error: error.message });
@@ -829,19 +875,22 @@ exports.updateCongDoanStatus = async (req, res) => {
 // [DELETE] Xóa đơn hàng
 exports.deleteDonHang = async (req, res) => {
     try {
-        const donHang = await DonHang.findById(req.params.id).select("trangThai daXuatHoaDon");
-        if (!donHang) {
-            return res.status(404).json({ success: false, message: "Không tìm thấy đơn hàng" });
-        }
-        if (donHang.trangThai === "Đã giao" || donHang.daXuatHoaDon) {
-            return res.status(400).json({
-                success: false,
-                message: "Không thể xóa đơn hàng đã xuất hóa đơn hoặc đã giao",
-            });
-        }
-        await DonHang.findByIdAndDelete(req.params.id);
+        await DonHangDb.transaction(async (session) => {
+            const donHang = await DonHang.findById(req.params.id).select("trangThai daXuatHoaDon").session(session);
+            if (!donHang) throw new LoiPhuKienImplant("Không tìm thấy đơn hàng", 404);
+            if (donHang.trangThai === "Đã giao" || donHang.daXuatHoaDon) {
+                throw new LoiPhuKienImplant("Không thể xóa đơn hàng đã xuất hóa đơn hoặc đã giao");
+            }
+            if (await timPhieuImplant(donHang._id).session(session)) {
+                throw new LoiPhuKienImplant("Hãy trả phụ kiện implant đang cho mượn trước khi xóa đơn hàng.", 409);
+            }
+            await donHang.deleteOne({ session });
+        });
         res.status(200).json({ success: true, message: "Xóa đơn hàng thành công" });
     } catch (error) {
+        if (error instanceof LoiPhuKienImplant) {
+            return res.status(error.status).json({ success: false, message: error.message });
+        }
         res.status(500).json({ success: false, error: error.message });
     }
 };
