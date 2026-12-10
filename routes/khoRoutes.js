@@ -19,6 +19,18 @@ const {
 } = require("../controllers/vatLieuController");
 
 const { verifyToken, checkPermission } = require("../middleware/authMiddleware");
+const taoQuanLyDanhMuc = require("../controllers/danhMucPhanLoaiController");
+const VatLieu = require("../models/VatLieu");
+const danhMuc = taoQuanLyDanhMuc(VatLieu, {
+    loaiVatLieu: ["Aidite HT", "Aidite ST", "Nước Màu", "Nước Quét Màu"],
+    nhomVatLieu: ["Cadcam", "Mài sứ", "Phôi Aidite", "Sáp", "Sứ", "Sườn", "Tổng hợp"],
+});
+
+router.get("/vat-lieu/danh-muc", verifyToken, checkPermission, danhMuc.get);
+router.post("/vat-lieu/danh-muc/:truong", verifyToken, checkPermission, danhMuc.mutate);
+router.put("/vat-lieu/danh-muc/:truong", verifyToken, checkPermission, danhMuc.mutate);
+router.delete("/vat-lieu/danh-muc/:truong", verifyToken, checkPermission, danhMuc.mutate);
+
 
 // ===== NHÀ CUNG CẤP =====
 router.get("/nha-cung-cap", verifyToken, checkPermission, getAllNhaCungCap);

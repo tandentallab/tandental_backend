@@ -14,6 +14,7 @@ const vatLieuSchema = new mongoose.Schema(
     tonKhoToiDa: { type: Number, default: 0, min: 0 },    // Quy định tồn kho tối đa
     loaiVatLieu: { type: String, default: "" },            // Loại vật liệu
     nhomVatLieu: { type: String, default: "" },            // Nhóm vật liệu
+    laPhuKienImplant: { type: Boolean, default: false },
     formRang: { type: String, default: "" },               // Form răng
     mauRang: { type: String, default: "" },                // Màu răng
     giaMua: { type: Number, default: 0, min: 0 },          // Giá mua

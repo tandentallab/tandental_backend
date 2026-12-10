@@ -19,20 +19,13 @@ const sanPhamSchema = new mongoose.Schema(
         },
         loaiTinh: {
             type: String,
-            enum: {
-                values: ["Khác", "Răng", "Răng (không đếm)", "Bán hàm", "Hàm"],
-                message: "{VALUE} không phải là loại tính hợp lệ",
-            },
             required: [true, "Vui lòng chọn loại tính"],
         },
         loaiSanPham: {
             type: String,
-            enum: {
-                values: ["Cố định", "Miễn phí", "Tháo lắp"],
-                message: "{VALUE} không phải là loại sản phẩm hợp lệ",
-            },
             required: [true, "Vui lòng chọn loại sản phẩm"],
         },
+        laSanPhamImplant: { type: Boolean, default: false },
         coMauRang: {
             type: Boolean,
             default: false,
@@ -44,17 +37,6 @@ const sanPhamSchema = new mongoose.Schema(
         },
         nhomSanPham: {
             type: String,
-            enum: {
-                values: [
-                    "Dịch vụ miễn phí",
-                    "Gia Công Sườn",
-                    "Mua giùm nha khoa",
-                    "Report Hợp Kim",
-                    "Report Toàn Sứ",
-                    "Tháo Lắp",
-                ],
-                message: "{VALUE} không thuộc nhóm sản phẩm hợp lệ",
-            },
             required: [true, "Vui lòng chọn nhóm sản phẩm"],
         },
         // 👉 THÊM TRƯỜNG THỜI GIAN BẢO HÀNH MẶC ĐỊNH VÀO ĐÂY

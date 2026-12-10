@@ -9,6 +9,19 @@ const {
 } = require("../controllers/sanPhamController");
 
 const { verifyToken, checkPermission } = require("../middleware/authMiddleware");
+const taoQuanLyDanhMuc = require("../controllers/danhMucPhanLoaiController");
+const SanPham = require("../models/SanPham");
+const danhMuc = taoQuanLyDanhMuc(SanPham, {
+    loaiTinh: ["Khác", "Răng", "Răng (không đếm)", "Bán hàm", "Hàm"],
+    loaiSanPham: ["Cố định", "Miễn phí", "Tháo lắp"],
+    nhomSanPham: ["Dịch vụ miễn phí", "Gia Công Sườn", "Mua giùm nha khoa", "Report Hợp Kim", "Report Toàn Sứ", "Tháo Lắp"],
+});
+
+router.get("/danh-muc", verifyToken, checkPermission, danhMuc.get);
+router.post("/danh-muc/:truong", verifyToken, checkPermission, danhMuc.mutate);
+router.put("/danh-muc/:truong", verifyToken, checkPermission, danhMuc.mutate);
+router.delete("/danh-muc/:truong", verifyToken, checkPermission, danhMuc.mutate);
+
 
 // Thêm và Lấy danh sách
 router.post("/", verifyToken, checkPermission, createSanPham);
