@@ -29,6 +29,28 @@ exports.luuPhuKien = async (req, res) => {
     return luuDanhMuc(res, danhMuc, item ? 200 : 201);
 };
 
+exports.sapXepDanhMuc = async (req, res) => {
+    const { ids, previousIds } = req.body || {};
+    if (!Array.isArray(ids) || !Array.isArray(previousIds) ||
+        ids.some((id) => typeof id !== "string") || previousIds.some((id) => typeof id !== "string")) {
+        return guiLoi(res, 400, "Thứ tự phụ kiện không hợp lệ.");
+    }
+
+    const danhMuc = await layDanhMuc();
+    const itemsById = new Map(danhMuc.items.map((item) => [String(item._id), item]));
+    if (previousIds.length !== danhMuc.items.length ||
+        danhMuc.items.some((item, index) => String(item._id) !== previousIds[index])) {
+        return guiLoi(res, 409, "Danh mục vừa thay đổi. Hãy tải lại danh mục rồi thử lại.");
+    }
+    if (ids.length !== itemsById.size || new Set(ids).size !== ids.length ||
+        ids.some((id) => !itemsById.has(id))) {
+        return guiLoi(res, 400, "Thứ tự phụ kiện không hợp lệ.");
+    }
+
+    danhMuc.items = ids.map((id) => itemsById.get(id).toObject());
+    return luuDanhMuc(res, danhMuc);
+};
+
 exports.xoaPhuKien = async (req, res) => {
     const danhMuc = await layDanhMuc();
     const item = danhMuc.items.id(req.params.id);

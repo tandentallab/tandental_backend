@@ -12,6 +12,7 @@ router.get("/hen-lai", verifyToken, checkPermission, donHangController.getDonHan
 router.get("/phu-kien-implant", verifyToken, checkPermission, donHangController.getPhuKienImplant);
 router.get("/phu-kien", verifyToken, checkPermission, phuKienController.getDanhMuc);
 router.post("/phu-kien", verifyToken, checkPermission, phuKienController.luuPhuKien);
+router.patch("/phu-kien/thu-tu", verifyToken, checkPermission, phuKienController.sapXepDanhMuc);
 router.put("/phu-kien/:id", verifyToken, checkPermission, phuKienController.luuPhuKien);
 router.delete("/phu-kien/:id", verifyToken, checkPermission, phuKienController.xoaPhuKien);
 router.get("/:id", verifyToken, checkPermission, donHangController.getDonHangById);

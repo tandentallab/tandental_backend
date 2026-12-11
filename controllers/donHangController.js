@@ -440,16 +440,21 @@ exports.getPhuKienImplant = async (req, res) => {
 exports.getDonHangById = async (req, res) => {
     try {
         if (req.query.view === "print") {
-            const printOrder = await DonHang.findById(req.params.id)
+            const printOrderQuery = DonHang.findById(req.params.id)
                 .select("maDonHang nhaKhoa bacSi benhNhan ngayNhan henGiao trangThai buocThuHienTai chiDinhBacSi ghiChuSanXuat danhSachPhuKien danhSachSanPham.sanPham danhSachSanPham.soLuong danhSachSanPham.viTri danhSachSanPham.viTriRang danhSachSanPham.viTriText danhSachSanPham.mau danhSachSanPham.loaiDon danhSachSanPham.ghiChu danhSachSanPham.yeuCauThu")
                 .populate("nhaKhoa", "hoVaTen tenGiaoDich moTa")
                 .populate("bacSi", "hoVaTen")
                 .populate("benhNhan", "hoVaTen")
                 .populate("danhSachSanPham.sanPham", "tenSanPham nhomSanPham");
+            const includeImplant = req.query.includeImplant === "true";
+            const [printOrder, phuKienImplant] = await Promise.all([
+                printOrderQuery,
+                includeImplant ? docPhieuImplant(req.params.id) : null,
+            ]);
             if (!printOrder) {
                 return res.status(404).json({ success: false, message: "Không tìm thấy đơn hàng" });
             }
-            return res.json({ success: true, data: printOrder });
+            return res.json({ success: true, data: includeImplant ? { ...printOrder.toObject(), phuKienImplant } : printOrder });
         }
 
         const donHang = await DonHang.findById(req.params.id)
