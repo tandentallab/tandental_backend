@@ -651,7 +651,11 @@ const buildChinhSuaLog = async (old, updates) => {
         }
     }
 
-    // --- 7. Danh sách phụ kiện ---
+    return changes;
+};
+
+const buildPhuKienLog = (old, updates) => {
+    const changes = [];
     if ("danhSachPhuKien" in updates) {
         const oldPK = old.danhSachPhuKien || [];
         const newPK = updates.danhSachPhuKien || [];
@@ -684,7 +688,7 @@ const buildChinhSuaLog = async (old, updates) => {
         }
     }
 
-    return changes.length > 0 ? changes.join("; ") : "Chỉnh sửa đơn hàng (không có thay đổi)";
+    return changes;
 };
 
 // [PUT] Cập nhật đơn hàng
@@ -762,18 +766,17 @@ exports.updateDonHang = async (req, res) => {
             ? await timDongVeGia0(donHangHienTai.danhSachSanPham, updateData.danhSachSanPham, updateData.nhaKhoa || donHangHienTai.nhaKhoa)
             : [];
 
-        // Xây dựng mô tả chi tiết những gì đã thay đổi
-        const chiTietThayDoi = await buildChinhSuaLog(donHangHienTai, updateData);
-
+        const phuKienChanges = buildPhuKienLog(donHangHienTai, updateData);
+        const changes = nhatKyLogEntry ? await buildChinhSuaLog(donHangHienTai, updateData) : [];
+        changes.push(...phuKienChanges);
+        const makeJournalEntry = (details) => ({
+            nguoiThuc: req.user?.HoTenNV || nhatKyLogEntry?.nguoiThuc || "Điều Phối",
+            hanhDong: details.join("; ") || "Chỉnh sửa đơn hàng (không có thay đổi)",
+            thoiGian: new Date(),
+        });
         const updateOp = { $set: updateData };
-        if (nhatKyLogEntry) {
-            updateOp.$push = {
-                nhatKyChinhSua: {
-                    nguoiThuc: nhatKyLogEntry.nguoiThuc || "Điều Phối",
-                    hanhDong: chiTietThayDoi,
-                    thoiGian: new Date(),
-                },
-            };
+        if (phuKienImplant === undefined && (nhatKyLogEntry || phuKienChanges.length)) {
+            updateOp.$push = { nhatKyChinhSua: makeJournalEntry(changes) };
         }
 
         // Dời ngày hẹn giao về sau (so theo ngày giờ VN) → ghi lịch sử hẹn lại
@@ -794,22 +797,33 @@ exports.updateDonHang = async (req, res) => {
             }
         }
 
+        const orderVersion = { _id: req.params.id, updatedAt: donHangHienTai.updatedAt ?? { $exists: false } };
         let saved;
         if (phuKienImplant !== undefined || "danhSachSanPham" in updateData || "nhaKhoa" in updateData) {
             saved = await DonHangDb.transaction(async (session) => {
                 const updated = await DonHang.findOneAndUpdate(
-                    { _id: req.params.id, updatedAt: donHangHienTai.updatedAt ?? { $exists: false } },
+                    orderVersion,
                     updateOp,
                     { session, returnDocument: "after" }
                 );
                 if (!updated) throw new LoiPhuKienImplant("Đơn hàng vừa thay đổi. Vui lòng mở lại trước khi lưu.", 409);
-                await dongBoPhieuImplant({
+                const implantChanges = await dongBoPhieuImplant({
                     donHang: updated, donHangCu: donHangHienTai, thayDoi: phuKienImplant,
                     nhanVien: req.user?.HoTenNV || nhatKyLogEntry?.nguoiThuc,
                     session,
                 });
+                if (phuKienImplant !== undefined && (nhatKyLogEntry || phuKienChanges.length || implantChanges?.length)) {
+                    return DonHang.findByIdAndUpdate(
+                        updated._id,
+                        { $push: { nhatKyChinhSua: makeJournalEntry([...changes, ...(implantChanges || [])]) } },
+                        { session, returnDocument: "after" }
+                    );
+                }
                 return updated;
             });
+        } else if (phuKienChanges.length) {
+            saved = await DonHang.findOneAndUpdate(orderVersion, updateOp, { returnDocument: "after" });
+            if (!saved) throw new LoiPhuKienImplant("Đơn hàng vừa thay đổi. Vui lòng mở lại trước khi lưu.", 409);
         } else {
             saved = await DonHang.findByIdAndUpdate(req.params.id, updateOp, { returnDocument: "after" });
         }

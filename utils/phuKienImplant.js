@@ -83,6 +83,27 @@ async function traPhieuImplant(phieu, session) {
     return phieu;
 }
 
+function moTaThayDoiPhuKienImplant(truoc, sau) {
+    const cu = new Map(truoc.map((item) => [String(item.vatLieu), item]));
+    const moi = new Map(sau.map((item) => [String(item.vatLieu), item]));
+    const changes = [];
+    for (const [id, item] of moi) {
+        const previous = cu.get(id);
+        const ten = item.moTa || previous?.moTa || id;
+        if (!previous) {
+            changes.push(`Thêm phụ kiện implant "${ten}" (SL: ${item.soLuong})`);
+        } else if (previous.soLuong !== item.soLuong) {
+            changes.push(`Phụ kiện implant "${ten}" - Số lượng: ${previous.soLuong} → ${item.soLuong}`);
+        }
+    }
+    for (const [id, item] of cu) {
+        if (!moi.has(id)) {
+            changes.push(`Xóa phụ kiện implant "${item.moTa || id}" (hoàn kho SL: ${item.soLuong})`);
+        }
+    }
+    return changes;
+}
+
 async function dongBoPhieuImplant({ donHang, donHangCu, thayDoi, nhanVien, session }) {
     if (thayDoi !== undefined && (!thayDoi || typeof thayDoi !== "object" || Array.isArray(thayDoi))) {
         throw new LoiPhuKienImplant("Thông tin phụ kiện implant không hợp lệ.");
@@ -105,7 +126,7 @@ async function dongBoPhieuImplant({ donHang, donHangCu, thayDoi, nhanVien, sessi
         }
         if (thayDoi?.xuLy === "tra") {
             await traPhieuImplant(phieu, session);
-            return;
+            return moTaThayDoiPhuKienImplant(phieu.danhSachVatLieu, []);
         }
         if (thayDoi?.items !== undefined && thayDoi.xuLy !== "giu") {
             throw new LoiPhuKienImplant("Chỉ đơn hàng có sản phẩm implant mới được điều chỉnh phụ kiện implant.");
@@ -121,18 +142,19 @@ async function dongBoPhieuImplant({ donHang, donHangCu, thayDoi, nhanVien, sessi
     if (sau.size && !coImplant) throw new LoiPhuKienImplant("Đơn hàng cần có sản phẩm implant để chọn phụ kiện implant.");
     if (!sau.size && phieu) {
         await traPhieuImplant(phieu, session);
-        return;
+        return moTaThayDoiPhuKienImplant(phieu.danhSachVatLieu, []);
     }
     if (!sau.size) return;
 
     const truoc = phieu ? docSoLuong(phieu.danhSachVatLieu) : new Map();
     const danhSachVatLieu = await capNhatTonKho(truoc, sau, session);
+    const changes = moTaThayDoiPhuKienImplant(phieu?.danhSachVatLieu || [], danhSachVatLieu);
     if (phieu) {
         phieu.danhSachVatLieu = danhSachVatLieu;
         phieu.ngayCapNhat = new Date();
         phieu.increment();
         await phieu.save({ session });
-        return;
+        return changes;
     }
 
     const nhaKhoa = await NhaKhoa.findById(donHang.nhaKhoa).session(session);
@@ -153,6 +175,7 @@ async function dongBoPhieuImplant({ donHang, donHangCu, thayDoi, nhanVien, sessi
         ghiChu,
         danhSachVatLieu,
     }).save({ session });
+    return changes;
 }
 
 async function chanXoaVatLieuDangMuon(ids, session) {
