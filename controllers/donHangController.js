@@ -260,63 +260,83 @@ exports.getDonHangHenLai = async (req, res) => {
         if (toDate) range.$lte = toDate;
         const hasRange = Object.keys(range).length > 0;
 
-        const henLaiConds = hasRange
-            ? [
+        const historyFilter = hasRange
+            ? { $or: [
                 { lichSuHenLai: { $elemMatch: { henGiaoMoi: range } } },
                 { lichSuHenLai: { $elemMatch: { henGiaoCu: range } } },
-            ]
-            : [{ "lichSuHenLai.0": { $exists: true } }];
-        // Đơn cũ chưa có lichSuHenLai nhưng nhật ký có ghi đổi hẹn giao
-        henLaiConds.push({
-            "lichSuHenLai.0": { $exists: false },
-            "nhatKyChinhSua.hanhDong": { $regex: "Hẹn giao: " },
-        });
+            ] }
+            : { "lichSuHenLai.0": { $exists: true } };
+        const orderFields = [
+            "maDonHang nhaKhoa bacSi benhNhan ngayNhan henGiao trangThai ghiChuChung lyDoHenLai",
+            "danhSachSanPham.sanPham danhSachSanPham.viTri danhSachSanPham.viTriText",
+            "danhSachSanPham.loaiDon danhSachSanPham.soLuong danhSachSanPham.mau",
+            "danhSachSanPham.ghiChu danhSachSanPham.donGia",
+            "danhSachSanPham.yeuCauThu danhSachSanPham.trangThaiCongDoan",
+        ].join(" ");
 
-        const orders = await DonHang.find({ ...base, $and: [{ $or: henLaiConds }] })
-            .select("maDonHang nhaKhoa bacSi benhNhan danhSachSanPham ngayNhan henGiao trangThai ghiChuChung lyDoHenLai lichSuHenLai")
-            .select({
-                nhatKyChinhSua: {
-                    $cond: [
-                        { $gt: [{ $size: { $ifNull: ["$lichSuHenLai", []] } }, 0] },
-                        [],
-                        {
-                            $filter: {
-                                input: { $ifNull: ["$nhatKyChinhSua", []] },
-                                as: "log",
-                                cond: { $regexMatch: { input: { $ifNull: ["$$log.hanhDong", ""] }, regex: "Hẹn giao: " } },
-                            },
-                        },
-                    ],
-                },
+        // Keep the date-indexed query independent of the legacy journal scan.
+        const [structuredOrders, legacyOrders] = await Promise.all([
+            DonHang.find({ $and: [base, historyFilter] })
+                .select(`${orderFields} lichSuHenLai`)
+                .lean(),
+            DonHang.find({
+                ...base,
+                "lichSuHenLai.0": { $exists: false },
+                "nhatKyChinhSua.hanhDong": { $regex: "Hẹn giao: " },
             })
-            .populate([
-                { path: "nhaKhoa", select: "tenGiaoDich hoVaTen" },
-                { path: "bacSi", select: "hoVaTen soDienThoai" },
-                { path: "benhNhan", select: "hoVaTen soHoSo" },
-                { path: "danhSachSanPham.sanPham", select: "tenSanPham" },
-            ])
-            .lean();
+                .select(orderFields)
+                .select({
+                    nhatKyChinhSua: {
+                        $filter: {
+                            input: { $ifNull: ["$nhatKyChinhSua", []] },
+                            as: "log",
+                            cond: { $regexMatch: { input: { $ifNull: ["$$log.hanhDong", ""] }, regex: "Hẹn giao: " } },
+                        },
+                    },
+                })
+                .lean(),
+        ]);
+
+        const includedOrders = [];
+        for (const order of [...structuredOrders, ...legacyOrders]) {
+            const lichSu = order.lichSuHenLai ?? parseLichSuHenLaiTuNhatKy(order);
+            const occurrences = [];
+            lichSu.forEach((entry, index) => {
+                const den = inRange(entry.henGiaoMoi);
+                const di = inRange(entry.henGiaoCu);
+                if (den || di) occurrences.push({ entry, index, den, di });
+            });
+            if (!occurrences.length) continue;
+            delete order.nhatKyChinhSua;
+            delete order.lichSuHenLai;
+            includedOrders.push({ order, occurrences });
+        }
+
+        if (includedOrders.length) {
+            await DonHang.populate(includedOrders.map(({ order }) => order), [
+                { path: "nhaKhoa", select: "tenGiaoDich hoVaTen", options: { lean: true } },
+                { path: "bacSi", select: "hoVaTen soDienThoai", options: { lean: true } },
+                { path: "benhNhan", select: "hoVaTen soHoSo", options: { lean: true } },
+                { path: "danhSachSanPham.sanPham", select: "tenSanPham", options: { lean: true } },
+            ]);
+        }
 
         const denNgay = [];
         const tuNgay = [];
-        for (const order of orders) {
-            const lichSu = order.lichSuHenLai?.length > 0
-                ? order.lichSuHenLai
-                : parseLichSuHenLaiTuNhatKy(order);
-            const { nhatKyChinhSua: _nk, lichSuHenLai: _ls, ...orderInfo } = order;
-            lichSu.forEach((ls, idx) => {
+        for (const { order, occurrences } of includedOrders) {
+            for (const { entry, index, den, di } of occurrences) {
                 const row = {
-                    ...orderInfo,
-                    henLaiKey: `${order._id}_${idx}`,
-                    henGiaoCu: ls.henGiaoCu,
-                    henGiaoMoi: ls.henGiaoMoi,
-                    lyDoHenLaiDong: ls.lyDo || "",
-                    thoiGianHenLai: ls.thoiGian,
-                    nguoiHenLai: ls.nguoiThuc || "",
+                    ...order,
+                    henLaiKey: `${order._id}_${index}`,
+                    henGiaoCu: entry.henGiaoCu,
+                    henGiaoMoi: entry.henGiaoMoi,
+                    lyDoHenLaiDong: entry.lyDo || "",
+                    thoiGianHenLai: entry.thoiGian,
+                    nguoiHenLai: entry.nguoiThuc || "",
                 };
-                if (inRange(ls.henGiaoMoi)) denNgay.push(row);
-                if (inRange(ls.henGiaoCu)) tuNgay.push(row);
-            });
+                if (den) denNgay.push(row);
+                if (di) tuNgay.push(row);
+            }
         }
 
         denNgay.sort((a, b) => new Date(a.henGiaoMoi) - new Date(b.henGiaoMoi));
