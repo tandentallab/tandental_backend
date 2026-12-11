@@ -439,6 +439,19 @@ exports.getPhuKienImplant = async (req, res) => {
 // [GET] Lấy chi tiết 1 đơn hàng
 exports.getDonHangById = async (req, res) => {
     try {
+        if (req.query.view === "print") {
+            const printOrder = await DonHang.findById(req.params.id)
+                .select("maDonHang nhaKhoa bacSi benhNhan ngayNhan henGiao trangThai buocThuHienTai chiDinhBacSi danhSachPhuKien danhSachSanPham.sanPham danhSachSanPham.soLuong danhSachSanPham.viTri danhSachSanPham.viTriText danhSachSanPham.mau danhSachSanPham.loaiDon danhSachSanPham.ghiChu danhSachSanPham.yeuCauThu")
+                .populate("nhaKhoa", "hoVaTen tenGiaoDich moTa")
+                .populate("bacSi", "hoVaTen")
+                .populate("benhNhan", "hoVaTen")
+                .populate("danhSachSanPham.sanPham", "tenSanPham nhomSanPham");
+            if (!printOrder) {
+                return res.status(404).json({ success: false, message: "Không tìm thấy đơn hàng" });
+            }
+            return res.json({ success: true, data: printOrder });
+        }
+
         const donHang = await DonHang.findById(req.params.id)
             .populate("nhaKhoa", "hoVaTen tenGiaoDich soDienThoai email diaChiCuThe moTa")
             .populate("bacSi", "hoVaTen soDienThoai email")
