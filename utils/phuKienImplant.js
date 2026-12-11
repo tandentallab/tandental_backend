@@ -54,7 +54,7 @@ function docSoLuong(items) {
 
 async function capNhatTonKho(truoc, sau, session) {
     const danhSachVatLieu = [];
-    for (const id of new Set([...truoc.keys(), ...sau.keys()])) {
+    for (const id of new Set([...sau.keys(), ...truoc.keys()])) {
         const soLuong = sau.get(id) || 0;
         const chenhLech = soLuong - (truoc.get(id) || 0);
         const vatLieu = await VatLieu.findById(id).select("tenVatLieu soLuong laPhuKienImplant").session(session);
