@@ -295,23 +295,23 @@ exports.layDanhSachChiPhi = async (req, res) => {
         const startDate = dayjs.tz(`${nam}-${thang}-01`, "Asia/Ho_Chi_Minh").startOf("month").toDate();
         const endDate = dayjs.tz(`${nam}-${thang}-01`, "Asia/Ho_Chi_Minh").endOf("month").toDate();
 
-        // 1. Chỉ lấy các chi phí THỦ CÔNG tạo trong tháng và KHÔNG PHẢI LÀ giao dịch "Nạp quỹ" / "Phát sinh"
-        const chiPhiThuCong = await ChiPhi.find({
-            loaiChiPhi: { $ne: "Nạp quỹ" },
-            isPhatSinh: { $ne: true }, // Ẩn các chi phí phát sinh khỏi danh sách thủ công
-            ngayTao: { $gte: startDate, $lte: endDate }
-        }).sort({ ngayTao: -1 }).lean();
-
-        // 2. Tổng hợp LƯƠNG NHÂN VIÊN — chỉ Admin mới xem dòng này, không gửi lương cho vai trò khác
         const laAdmin = req.user?.appRole === APP_ROLES.ADMIN;
-        const chiPhiLuong = laAdmin ? await tongHopChiPhiLuong(thang, nam, startDate) : null;
-
-        // 3. Tính CHI PHÍ VẬT LIỆU TỰ ĐỘNG TỪ KHO — gồm cả phiếu chưa nhận, để khớp
-        //    với con số Tổng của danh sách Phiếu nhập trong cùng tháng
-        const thongKeVatLieu = await PhieuNhapKho.aggregate([
-            { $match: { ngayTao: { $gte: startDate, $lte: endDate } } },
-            ...pipelineTongChiPhiPhieuNhap
-        ]);
+        const ngayTao = { $gte: startDate, $lte: endDate };
+        const [chiPhiThuCong, chiPhiLuong, thongKeVatLieu, chiPhiPhatSinhList] =
+            await Promise.all([
+                ChiPhi.find({
+                    loaiChiPhi: { $ne: "Nạp quỹ" },
+                    isPhatSinh: { $ne: true },
+                    ngayTao
+                }).sort({ ngayTao: -1 }).lean(),
+                laAdmin ? tongHopChiPhiLuong(thang, nam, startDate) : null,
+                // Gồm cả phiếu chưa nhận để khớp tổng trên danh sách Phiếu nhập.
+                PhieuNhapKho.aggregate([
+                    { $match: { ngayTao } },
+                    ...pipelineTongChiPhiPhieuNhap
+                ]),
+                ChiPhi.find({ isPhatSinh: true, ngayTao }).sort({ ngayTao: -1 }).lean(),
+            ]);
 
         const tongGiaVatLieu = thongKeVatLieu.length > 0 ? thongKeVatLieu[0].tongChiPhi : 0;
 
@@ -325,14 +325,6 @@ exports.layDanhSachChiPhi = async (req, res) => {
             isAuto: true
         };
 
-        // ====================================================================
-        // 4. GOM NHÓM CHI PHÍ PHÁT SINH (CODE THÊM MỚI)
-        // ====================================================================
-        const chiPhiPhatSinhList = await ChiPhi.find({
-            isPhatSinh: true,
-            ngayTao: { $gte: startDate, $lte: endDate }
-        }).sort({ ngayTao: -1 }).lean();
-
         const tongPhatSinh = chiPhiPhatSinhList.reduce((sum, item) => sum + (item.gia || 0), 0);
 
         const chiPhiPhatSinhRow = {
@@ -345,9 +337,7 @@ exports.layDanhSachChiPhi = async (req, res) => {
             isAuto: true,
             chiTiet: chiPhiPhatSinhList // Ném thẳng danh sách chi tiết về để FE làm Modal
         };
-        // ====================================================================
 
-        // 5. Tổng hợp dữ liệu
         const danhSachChiPhi = [
             chiPhiVatLieu,
             ...(chiPhiLuong ? [chiPhiLuong] : []),

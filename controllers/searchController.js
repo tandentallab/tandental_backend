@@ -53,21 +53,20 @@ exports.globalSearch = async (req, res) => {
         if (searchTypes.includes('donhang')) {
             promises.push(
                 (async () => {
-                    // Lấy danh sách ID Nha Khoa khớp với từ khóa
-                    const matchedNhaKhoas = await NhaKhoa.find({
-                        $or: [
-                            { hoVaTen: { $regex: keyword, $options: 'i' } },
-                            { tenGiaoDich: { $regex: keyword, $options: 'i' } }
-                        ]
-                    }).select('_id').lean();
-
-                    // Lấy danh sách ID Bệnh Nhân khớp với từ khóa
-                    const matchedBenhNhans = await BenhNhan.find({
-                        $or: [
-                            { hoVaTen: { $regex: keyword, $options: 'i' } },
-                            { soHoSo: { $regex: keyword, $options: 'i' } }
-                        ]
-                    }).select('_id').lean();
+                    const [matchedNhaKhoas, matchedBenhNhans] = await Promise.all([
+                        NhaKhoa.find({
+                            $or: [
+                                { hoVaTen: { $regex: keyword, $options: 'i' } },
+                                { tenGiaoDich: { $regex: keyword, $options: 'i' } }
+                            ]
+                        }).select('_id').lean(),
+                        BenhNhan.find({
+                            $or: [
+                                { hoVaTen: { $regex: keyword, $options: 'i' } },
+                                { soHoSo: { $regex: keyword, $options: 'i' } }
+                            ]
+                        }).select('_id').lean()
+                    ]);
 
                     const nkIds = matchedNhaKhoas.map(nk => nk._id);
                     const bnIds = matchedBenhNhans.map(bn => bn._id);
