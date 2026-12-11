@@ -165,6 +165,8 @@ const donHangSchema = new mongoose.Schema(
 
 // Thêm dòng này để tăng tốc độ truy vấn theo ngày tháng và trạng thái
 donHangSchema.index({ createdAt: -1, trangThai: 1 });
+donHangSchema.index({ createdAt: -1, _id: -1 });
+donHangSchema.index({ henGiao: 1, _id: 1 });
 donHangSchema.index({ "lichSuHenLai.henGiaoMoi": 1 });
 donHangSchema.index({ "lichSuHenLai.henGiaoCu": 1 });
 

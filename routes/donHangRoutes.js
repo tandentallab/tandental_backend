@@ -6,6 +6,7 @@ const { verifyToken, checkPermission } = require("../middleware/authMiddleware")
 
 router.post("/", verifyToken, checkPermission, donHangController.createDonHang);
 router.get("/", verifyToken, checkPermission, donHangController.getAllDonHang);
+router.get("/thong-ke-trang-thai", verifyToken, checkPermission, donHangController.getDonHangStatusCounts);
 router.get("/thong-ke", verifyToken, checkPermission, donHangController.getThongKe);
 router.get("/hen-lai", verifyToken, checkPermission, donHangController.getDonHangHenLai);
 router.get("/phu-kien-implant", verifyToken, checkPermission, donHangController.getPhuKienImplant);

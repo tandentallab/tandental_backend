@@ -312,17 +312,58 @@ exports.getDonHangHenLai = async (req, res) => {
 };
 
 // [GET] Lấy danh sách đơn hàng (có phân trang, tìm kiếm, lọc)
+const buildListFilter = async (query) => {
+    const { search = "", nhaKhoa, benhNhan, trangThai, ngayNhanFrom, ngayNhanTo,
+        ycHoanThanhFrom, ycHoanThanhTo, henGiaoFrom, henGiaoTo } = query;
+    const filter = {};
+    if (nhaKhoa) filter.nhaKhoa = nhaKhoa;
+    if (benhNhan) filter.benhNhan = benhNhan;
+    if (trangThai) filter.trangThai = { $in: trangThai.split(",") };
+
+    if (ngayNhanFrom || ngayNhanTo) {
+        filter.ngayNhan = {};
+        if (ngayNhanFrom) filter.ngayNhan.$gte = new Date(ngayNhanFrom);
+        if (ngayNhanTo) filter.ngayNhan.$lte = new Date(ngayNhanTo);
+    }
+    if (ycHoanThanhFrom || ycHoanThanhTo) {
+        filter.yeuCauHoanThanh = {};
+        if (ycHoanThanhFrom) filter.yeuCauHoanThanh.$gte = new Date(ycHoanThanhFrom);
+        if (ycHoanThanhTo) filter.yeuCauHoanThanh.$lte = new Date(ycHoanThanhTo);
+    }
+    if (henGiaoFrom || henGiaoTo) {
+        filter.henGiao = {};
+        if (henGiaoFrom) filter.henGiao.$gte = new Date(henGiaoFrom);
+        if (henGiaoTo) filter.henGiao.$lte = new Date(henGiaoTo);
+    }
+
+    // Text search: query related collections for matching IDs
+    const searchOr = await buildSearchOr(search);
+    if (searchOr) filter.$or = searchOr;
+    return filter;
+};
+
+const countListStatuses = async (filter) => {
+    const [groups, treHen] = await Promise.all([
+        DonHang.aggregate([{ $match: filter }, { $group: { _id: "$trangThai", count: { $sum: 1 } } }]),
+        DonHang.countDocuments({ henGiao: { $lt: new Date() }, trangThai: { $nin: ["Hoàn thành", "Đã giao"] } }),
+    ]);
+    return { treHen, ...Object.fromEntries(groups.filter(({ _id }) => _id).map(({ _id, count }) => [_id, count])) };
+};
+
+exports.getDonHangStatusCounts = async (req, res) => {
+    try {
+        const filter = await buildListFilter({ ...req.query, trangThai: undefined });
+        // Aggregate không tự cast ObjectId như truy vấn danh sách.
+        const stats = await countListStatuses(DonHang.find(filter).cast());
+        res.json({ success: true, stats });
+    } catch (error) {
+        res.status(500).json({ success: false, message: "Lỗi tải thống kê trạng thái", error: error.message });
+    }
+};
+
 exports.getAllDonHang = async (req, res) => {
     try {
-        const {
-            page = 1, limit = 20,
-            search = "",
-            nhaKhoa, benhNhan, trangThai,
-            ngayNhanFrom, ngayNhanTo,
-            ycHoanThanhFrom, ycHoanThanhTo,
-            henGiaoFrom, henGiaoTo,
-            sortBy,
-        } = req.query;
+        const { page = 1, limit = 20, sortBy, includeStats } = req.query;
 
         // Sắp xếp ổn định (có _id làm tie-break) để phân trang/infinite scroll không bị lệch
         const sortOpt = sortBy === "henGiao"
@@ -333,30 +374,7 @@ exports.getAllDonHang = async (req, res) => {
         const limitNum = Math.max(1, Math.min(5000, parseInt(limit)));
         const skip = (pageNum - 1) * limitNum;
 
-        const filter = {};
-        if (nhaKhoa) filter.nhaKhoa = nhaKhoa;
-        if (benhNhan) filter.benhNhan = benhNhan;
-        if (trangThai) filter.trangThai = { $in: trangThai.split(",") };
-
-        if (ngayNhanFrom || ngayNhanTo) {
-            filter.ngayNhan = {};
-            if (ngayNhanFrom) filter.ngayNhan.$gte = new Date(ngayNhanFrom);
-            if (ngayNhanTo) filter.ngayNhan.$lte = new Date(ngayNhanTo);
-        }
-        if (ycHoanThanhFrom || ycHoanThanhTo) {
-            filter.yeuCauHoanThanh = {};
-            if (ycHoanThanhFrom) filter.yeuCauHoanThanh.$gte = new Date(ycHoanThanhFrom);
-            if (ycHoanThanhTo) filter.yeuCauHoanThanh.$lte = new Date(ycHoanThanhTo);
-        }
-        if (henGiaoFrom || henGiaoTo) {
-            filter.henGiao = {};
-            if (henGiaoFrom) filter.henGiao.$gte = new Date(henGiaoFrom);
-            if (henGiaoTo) filter.henGiao.$lte = new Date(henGiaoTo);
-        }
-
-        // Text search: query related collections for matching IDs
-        const searchOr = await buildSearchOr(search);
-        if (searchOr) filter.$or = searchOr;
+        const filter = await buildListFilter(req.query);
 
         const populateOpts = [
             { path: "nhaKhoa", select: "tenGiaoDich hoVaTen" },
@@ -365,20 +383,15 @@ exports.getAllDonHang = async (req, res) => {
             { path: "danhSachSanPham.sanPham", select: "tenSanPham donGiaChung loaiTinh nhomSanPham quyTrinh" },
         ];
 
-        const now = new Date();
-        const [donHangs, total, statsRaw, treHen] = await Promise.all([
+        const [donHangs, total, stats] = await Promise.all([
             DonHang.find(filter)
                 .populate(populateOpts)
                 .sort(sortOpt)
                 .skip(skip)
                 .limit(limitNum),
             DonHang.countDocuments(filter),
-            DonHang.aggregate([{ $match: filter }, { $group: { _id: "$trangThai", count: { $sum: 1 } } }]),
-            DonHang.countDocuments({ henGiao: { $lt: now }, trangThai: { $nin: ["Hoàn thành", "Đã giao"] } }),
+            includeStats === "false" ? undefined : countListStatuses(filter),
         ]);
-
-        const stats = { treHen };
-        statsRaw.forEach((s) => { if (s._id) stats[s._id] = s.count; });
 
         res.status(200).json({
             success: true,
