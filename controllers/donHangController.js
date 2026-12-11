@@ -235,7 +235,7 @@ const parseLichSuHenLaiTuNhatKy = (order) => {
 //  - tuNgay : được dời ĐI KHỎI khoảng ngày (hẹn giao cũ nằm trong khoảng)
 exports.getDonHangHenLai = async (req, res) => {
     try {
-        const { from, to, search = "", nhaKhoa, trangThai } = req.query;
+        const { from, to, search = "", nhaKhoa, trangThai, orderId } = req.query;
         const fromDate = from ? new Date(from) : null;
         const toDate = to ? new Date(to) : null;
         const inRange = (d) => {
@@ -244,6 +244,12 @@ exports.getDonHangHenLai = async (req, res) => {
         };
 
         const base = {};
+        if (orderId) {
+            if (typeof orderId !== "string" || !/^[a-f\d]{24}$/i.test(orderId)) {
+                return res.status(400).json({ success: false, message: "Mã đơn hàng không hợp lệ" });
+            }
+            base._id = orderId;
+        }
         if (nhaKhoa) base.nhaKhoa = nhaKhoa;
         if (trangThai) base.trangThai = { $in: trangThai.split(",") };
         const searchOr = await buildSearchOr(search);
@@ -316,7 +322,7 @@ exports.getDonHangHenLai = async (req, res) => {
         denNgay.sort((a, b) => new Date(a.henGiaoMoi) - new Date(b.henGiaoMoi));
         tuNgay.sort((a, b) => new Date(a.henGiaoCu) - new Date(b.henGiaoCu));
 
-        res.status(200).json({ success: true, data: { denNgay, tuNgay } });
+        res.status(200).json({ success: true, orderId, data: { denNgay, tuNgay } });
     } catch (error) {
         res.status(500).json({
             success: false,
@@ -378,7 +384,7 @@ exports.getDonHangStatusCounts = async (req, res) => {
 
 exports.getAllDonHang = async (req, res) => {
     try {
-        const { page = 1, limit = 20, sortBy, includeStats, view } = req.query;
+        const { page = 1, limit = 20, sortBy, includeStats, view, orderId, offset } = req.query;
 
         // Sắp xếp ổn định (có _id làm tie-break) để phân trang/infinite scroll không bị lệch
         const sortOpt = sortBy === "henGiao"
@@ -387,7 +393,9 @@ exports.getAllDonHang = async (req, res) => {
 
         const pageNum = Math.max(1, parseInt(page));
         const limitNum = Math.max(1, Math.min(5000, parseInt(limit)));
-        const skip = (pageNum - 1) * limitNum;
+        const skip = typeof offset === "string" && /^\d+$/.test(offset) && Number.isSafeInteger(Number(offset))
+            ? Number(offset)
+            : (pageNum - 1) * limitNum;
 
         const filter = await buildListFilter(req.query);
 
@@ -397,6 +405,14 @@ exports.getAllDonHang = async (req, res) => {
             { path: "benhNhan", select: "hoVaTen soHoSo" },
             { path: "danhSachSanPham.sanPham", select: "tenSanPham donGiaChung loaiTinh nhomSanPham quyTrinh" },
         ];
+
+        if (orderId) {
+            if (typeof orderId !== "string" || !/^[a-f\d]{24}$/i.test(orderId)) {
+                return res.status(400).json({ success: false, message: "Mã đơn hàng không hợp lệ" });
+            }
+            const order = await DonHang.findOne({ ...filter, _id: orderId }).populate(populateOpts);
+            return res.json({ success: true, orderId, data: order ? [order] : [] });
+        }
 
         const listQuery = DonHang.find(filter)
             .populate(populateOpts)
