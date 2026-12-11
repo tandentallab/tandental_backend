@@ -1,3 +1,4 @@
+const { orderContactLookup } = require("../utils/orderContactLookup");
 const mongoose = require("mongoose"); // Bổ sung dòng này để hết lỗi
 const NhaKhoa = require("../models/NhaKhoa");
 const HoaDon = require("../models/HoaDon");
@@ -19,6 +20,11 @@ const VN_TZ = "Asia/Ho_Chi_Minh";
 
 exports.getAllNhaKhoa = async (req, res) => {
   try {
+    if (req.query.view === "order-lookup") {
+      return await orderContactLookup(req, res, {
+        model: NhaKhoa, fields: "hoVaTen tenGiaoDich diaChiCuThe soDienThoai moTa", searchFields: ["tenGiaoDich", "hoVaTen"],
+      });
+    }
     const [danhSach, danhSachCongNo, danhSachDonCuoi] = await Promise.all([
       NhaKhoa.find(),
       getCongNoTatCaNhaKhoa(),

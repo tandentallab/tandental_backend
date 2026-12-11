@@ -1,3 +1,4 @@
+const { orderContactLookup } = require("../utils/orderContactLookup");
 const NguoiLienHe = require("../models/NguoiLienHe");
 
 exports.createNguoiLienHe = async (req, res) => {
@@ -11,6 +12,11 @@ exports.createNguoiLienHe = async (req, res) => {
 
 exports.getAllNguoiLienHe = async (req, res) => {
   try {
+    if (req.query.view === "order-lookup") {
+      return await orderContactLookup(req, res, {
+        model: NguoiLienHe, fields: "hoVaTen nhaKhoa", searchFields: ["hoVaTen"], byClinic: true,
+      });
+    }
     const data = await NguoiLienHe.find().populate("nhaKhoa");
     res.json(data);
   } catch (err) {

@@ -17,4 +17,6 @@ const nguoiLienHeSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+nguoiLienHeSchema.index({ nhaKhoa: 1, _id: -1 });
+
 module.exports = mongoose.model("NguoiLienHe", nguoiLienHeSchema);

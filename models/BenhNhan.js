@@ -24,4 +24,6 @@ const benhNhanSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+benhNhanSchema.index({ nhaKhoa: 1, _id: -1 });
+
 module.exports = mongoose.model("BenhNhan", benhNhanSchema);
