@@ -267,7 +267,22 @@ exports.getDonHangHenLai = async (req, res) => {
         });
 
         const orders = await DonHang.find({ ...base, $and: [{ $or: henLaiConds }] })
-            .select("maDonHang nhaKhoa bacSi benhNhan danhSachSanPham ngayNhan henGiao trangThai ghiChuChung lyDoHenLai lichSuHenLai nhatKyChinhSua")
+            .select("maDonHang nhaKhoa bacSi benhNhan danhSachSanPham ngayNhan henGiao trangThai ghiChuChung lyDoHenLai lichSuHenLai")
+            .select({
+                nhatKyChinhSua: {
+                    $cond: [
+                        { $gt: [{ $size: { $ifNull: ["$lichSuHenLai", []] } }, 0] },
+                        [],
+                        {
+                            $filter: {
+                                input: { $ifNull: ["$nhatKyChinhSua", []] },
+                                as: "log",
+                                cond: { $regexMatch: { input: { $ifNull: ["$$log.hanhDong", ""] }, regex: "Hẹn giao: " } },
+                            },
+                        },
+                    ],
+                },
+            })
             .populate([
                 { path: "nhaKhoa", select: "tenGiaoDich hoVaTen" },
                 { path: "bacSi", select: "hoVaTen soDienThoai" },
@@ -363,7 +378,7 @@ exports.getDonHangStatusCounts = async (req, res) => {
 
 exports.getAllDonHang = async (req, res) => {
     try {
-        const { page = 1, limit = 20, sortBy, includeStats } = req.query;
+        const { page = 1, limit = 20, sortBy, includeStats, view } = req.query;
 
         // Sắp xếp ổn định (có _id làm tie-break) để phân trang/infinite scroll không bị lệch
         const sortOpt = sortBy === "henGiao"
@@ -383,12 +398,15 @@ exports.getAllDonHang = async (req, res) => {
             { path: "danhSachSanPham.sanPham", select: "tenSanPham donGiaChung loaiTinh nhomSanPham quyTrinh" },
         ];
 
+        const listQuery = DonHang.find(filter)
+            .populate(populateOpts)
+            .sort(sortOpt)
+            .skip(skip)
+            .limit(limitNum);
+        if (view === "table") listQuery.select("-nhatKyChinhSua -lichSuHenLai");
+
         const [donHangs, total, stats] = await Promise.all([
-            DonHang.find(filter)
-                .populate(populateOpts)
-                .sort(sortOpt)
-                .skip(skip)
-                .limit(limitNum),
+            listQuery,
             DonHang.countDocuments(filter),
             includeStats === "false" ? undefined : countListStatuses(filter),
         ]);
