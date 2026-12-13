@@ -1,3 +1,4 @@
+const { INVOICE_DATE, INVOICE_AMOUNT, RECEIPT_DATE, RECEIPT_AMOUNT, ACTIVE_RECEIPT } = require("../utils/accountingRevenue");
 const dayjs = require("dayjs");
 const utc = require("dayjs/plugin/utc");
 const timezone = require("dayjs/plugin/timezone");
@@ -454,13 +455,13 @@ exports.getDoanhThuThang = async (req, res) => {
                 $group: {
                     _id: "$nhaKhoa",
                     phatSinhTruoc: {
-                        $sum: { $cond: [{ $lt: ["$ngayXuatHoaDon", startOfMonth] }, "$giaTriThanhToan", 0] }
+                        $sum: { $cond: [{ $lt: [INVOICE_DATE, startOfMonth] }, INVOICE_AMOUNT, 0] }
                     },
                     phatSinhTrong: {
                         $sum: {
                             $cond: [
-                                { $and: [{ $gte: ["$ngayXuatHoaDon", startOfMonth] }, { $lte: ["$ngayXuatHoaDon", endOfMonth] }] },
-                                "$giaTriThanhToan", 0
+                                { $and: [{ $gte: [INVOICE_DATE, startOfMonth] }, { $lte: [INVOICE_DATE, endOfMonth] }] },
+                                INVOICE_AMOUNT, 0
                             ]
                         }
                     }
@@ -469,12 +470,12 @@ exports.getDoanhThuThang = async (req, res) => {
         ]);
 
         const ptStats = await PhieuThu.aggregate([
-            { $match: { nhaKhoa: { $ne: null }, trangThai: { $ne: "Đã hủy" } } },
+            { $match: { nhaKhoa: { $ne: null }, trangThai: ACTIVE_RECEIPT.trangThai } },
 
             // 👉 THÊM BƯỚC NÀY ĐỂ XÁC ĐỊNH NGÀY DÙNG ĐỂ TÍNH DOANH THU
             {
                 $addFields: {
-                    ngayTinhDoanhThu: { $ifNull: ["$ngayGhiNhanDoanhThu", "$ngayThu"] }
+                    ngayTinhDoanhThu: RECEIPT_DATE
                 }
             },
 
@@ -483,14 +484,14 @@ exports.getDoanhThuThang = async (req, res) => {
                     _id: "$nhaKhoa",
                     thanhToanTruoc: {
                         // 👉 CẬP NHẬT TRƯỜNG SO SÁNH
-                        $sum: { $cond: [{ $lt: ["$ngayTinhDoanhThu", startOfMonth] }, "$soTienThu", 0] }
+                        $sum: { $cond: [{ $lt: ["$ngayTinhDoanhThu", startOfMonth] }, RECEIPT_AMOUNT, 0] }
                     },
                     thanhToanTrong: {
                         $sum: {
                             $cond: [
                                 // 👉 CẬP NHẬT TRƯỜNG SO SÁNH
                                 { $and: [{ $gte: ["$ngayTinhDoanhThu", startOfMonth] }, { $lte: ["$ngayTinhDoanhThu", endOfMonth] }] },
-                                "$soTienThu", 0
+                                RECEIPT_AMOUNT, 0
                             ]
                         }
                     }

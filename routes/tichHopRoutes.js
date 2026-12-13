@@ -9,4 +9,8 @@ router.post("/bang-gia", xacThucCrm, nhanBangGiaTuCrm);
 router.post("/nha-khoa", xacThucCrm, nhanNhaKhoaTuCrm);
 router.get("/ngay-don-cuoi", xacThucCrm, layNgayDonCuoi);
 
+const saleRevenue = require("../controllers/saleRevenueController");
+router.get("/doanh-thu-sale", xacThucCrm, saleRevenue.saleRevenue);
+router.get("/doanh-thu-khach-hang", xacThucCrm, saleRevenue.customerRevenue);
+
 module.exports = router;

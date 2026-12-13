@@ -94,6 +94,7 @@ const startServer = async () => {
     app.use("/api/activity-logs", activityLogRoutes);
     app.use("/api/ghi-chu", ghiChuRoutes);
     app.use("/api/tich-hop", tichHopRoutes);
+    app.use("/api/quan-ly-sale", require("./routes/saleRevenueRoutes"));
 
     app.listen(PORT, '0.0.0.0', () => {
       console.log(`Server running on ${PORT}`);

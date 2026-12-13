@@ -6,6 +6,13 @@ const nhaKhoaSchema = new mongoose.Schema(
     // địa chỉ, tỉnh); lab chỉ quản lý những gì sinh ra từ nha khoa (đơn hàng,
     // hoá đơn, công nợ...). Xem utils/nhaKhoaTuCrm.js.
     maCrm: String,
+    crmCustomerCode: String,
+    saleAssignments: [{
+      crmSaleId: { type: String, required: true },
+      effectiveOn: { type: String, required: true },
+      assignedBy: { type: mongoose.Schema.Types.ObjectId, ref: "Staff" },
+      assignedAt: { type: Date, required: true },
+    }],
     hoVaTen: String,
     tenGiaoDich: String,
     soDienThoai: String,
@@ -39,6 +46,11 @@ const nhaKhoaSchema = new mongoose.Schema(
 nhaKhoaSchema.index(
   { maCrm: 1 },
   { unique: true, partialFilterExpression: { maCrm: { $type: "string" } } }
+);
+
+nhaKhoaSchema.index(
+  { crmCustomerCode: 1 },
+  { unique: true, partialFilterExpression: { crmCustomerCode: { $type: "string" } } }
 );
 
 module.exports = mongoose.model("NhaKhoa", nhaKhoaSchema);

@@ -62,6 +62,7 @@ exports.authorizeRoles = (...allowedRoles) => {
 
       // Ánh xạ từ api path (req.baseUrl) sang danh sách các frontend menu path
       const pathMap = {
+        "/api/quan-ly-sale": ["/quan-ly-sale"],
         "/api/nhakhoa": ["/nha-khoa"],
         "/api/nguoilienhe": ["/nguoi-lien-he"],
         "/api/benhnhan": ["/benh-nhan"],
