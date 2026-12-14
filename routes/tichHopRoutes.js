@@ -13,4 +13,8 @@ const saleRevenue = require("../controllers/saleRevenueController");
 router.get("/doanh-thu-sale", xacThucCrm, saleRevenue.saleRevenue);
 router.get("/doanh-thu-khach-hang", xacThucCrm, saleRevenue.customerRevenue);
 
+const crmCustomerRevenue = require("../controllers/crmCustomerRevenueController");
+router.get("/san-pham-don-hang", xacThucCrm, crmCustomerRevenue.orderProducts);
+router.get("/doanh-thu-da-chot", xacThucCrm, crmCustomerRevenue.closedRevenue);
+
 module.exports = router;

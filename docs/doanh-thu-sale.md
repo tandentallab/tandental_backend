@@ -47,3 +47,22 @@ mongosh "$WEBLAB_MONGO_URI" --eval 'db.nhakhoas.createIndex({crmCustomerCode:1},
 ```
 
 Kiểm thử backend bằng `node --test test/saleRevenue.test.js` trong thư mục backend. Các test dùng dữ liệu giả và không kết nối MongoDB hoặc CRM.
+
+## API cho doanh số dự kiến và doanh thu đã chốt
+
+Hai API trả toàn bộ lũy kế của khoảng ngày, gồm hai ngày đầu và cuối theo giờ Việt Nam. Với ngày hiện tại, giới hạn theo thời điểm gọi và bỏ qua chứng từ tạo sau thời điểm đó. CRM chủ động gọi lúc 19:00.
+
+```sh
+curl --fail-with-body -H "x-api-key: ${WEBLAB_CRM_API_KEY}" \
+  "${WEBLAB_BASE_URL}/api/tich-hop/san-pham-don-hang?from=2026-12-01&through=2026-12-15"
+
+curl --fail-with-body -H "x-api-key: ${WEBLAB_CRM_API_KEY}" \
+  "${WEBLAB_BASE_URL}/api/tich-hop/doanh-thu-da-chot?from=2026-11-01&through=2026-11-30"
+```
+
+- **Sản phẩm đơn hàng:** dùng ngày nhận đơn. Chỉ đếm `soLuong` của dòng loại **Mới**, gồm cả đơn đã và chưa xuất hóa đơn. Đơn hủy hoặc đã xóa bị loại. Tên sản phẩm lấy từ danh mục, gộp theo NFC, khoảng trắng và chữ hoa/thường. CRM áp giá riêng và tính ngưỡng KPI.
+- **Doanh thu đã chốt:** phát sinh dùng `HoaDon.giaTriThanhToan` theo ngày xuất và chỉ nhận hóa đơn ở một trong ba trạng thái **Chưa thanh toán**, **Thanh toán một phần**, **Đã thanh toán**. Thực thu dùng `PhieuThu.soTienThu` của phiếu chưa hủy, theo ngày ghi nhận doanh thu hoặc ngày thu nếu thiếu ngày ghi nhận. Mỗi phiếu tính một lần dù phân bổ cho nhiều hóa đơn. Nha khoa chỉ có phiếu thu hoặc chỉ có hóa đơn vẫn xuất hiện. Hai chỉ tiêu được cộng rồi làm tròn riêng theo nha khoa.
+- **Liên kết:** trả `crmCustomerCode` và/hoặc `crmId` lấy từ `NhaKhoa.maCrm`. WebLab phát hiện thiếu, sai định dạng hay trùng mã trong dữ liệu của mình. CRM đối chiếu lần cuối khi cả hai mã có mặt, vì CRM quản lý cặp mã và ID gốc. Không cần cấu hình phân Sale trên WebLab cho hai API này.
+- **Dữ liệu lỗi:** trả `complete=false`, không đưa nha khoa có lỗi vào tập kết quả, và ghi log nội bộ theo nhóm lỗi với tối đa 5 ID bản ghi mẫu mỗi nhóm. Trường hợp không có phát sinh hợp lệ để đọc và không có lỗi trả `customers: []` với `complete=true`. Tổng tiền âm hoặc vượt giới hạn số nguyên làm tập dữ liệu không đầy đủ. CRM bỏ qua toàn bộ phản hồi chưa đầy đủ.
+
+Hai API này không yêu cầu migration, cron hay thay đổi khóa. Triển khai bản backend chứa hai route rồi dùng các lệnh trên để kiểm tra trên môi trường thử nghiệm. Chạy `node --test test/saleRevenue.test.js test/crmCustomerRevenue.test.js` trong thư mục backend để kiểm thử cả API cũ và mới với mock.
