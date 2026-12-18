@@ -1,20 +1,27 @@
 const NhaKhoa = require('../models/NhaKhoa');
 const BenhNhan = require('../models/BenhNhan');
 const DonHang = require('../models/DonHang');
+const { normalizeOrderCode, literalSearch, exactOrderConditions } = require('../utils/orderSearch');
+
+const orderPreview = (query) => query
+    .select('maDonHang nhaKhoa benhNhan trangThai')
+    .populate('nhaKhoa', 'hoVaTen tenGiaoDich')
+    .populate('benhNhan', 'hoVaTen soHoSo');
 
 exports.globalSearch = async (req, res) => {
     try {
         const { q, types } = req.query;
 
-        if (!q || q.trim() === '') {
+        if (typeof q !== 'string' || q.trim() === '') {
             return res.status(200).json({
                 success: true,
                 data: { nhaKhoa: [], benhNhan: [], donHang: [] }
             });
         }
 
-        const searchTypes = types ? types.split(',') : ['nhakhoa', 'benhnhan', 'donhang'];
+        const searchTypes = typeof types === 'string' ? types.split(',') : ['nhakhoa', 'benhnhan', 'donhang'];
         const keyword = q.trim();
+        const regex = literalSearch(keyword);
 
         let results = { nhaKhoa: [], benhNhan: [], donHang: [] };
         const promises = [];
@@ -24,8 +31,8 @@ exports.globalSearch = async (req, res) => {
             promises.push(
                 NhaKhoa.find({
                     $or: [
-                        { hoVaTen: { $regex: keyword, $options: 'i' } },
-                        { tenGiaoDich: { $regex: keyword, $options: 'i' } }
+                        { hoVaTen: regex },
+                        { tenGiaoDich: regex }
                     ]
                 })
                     .select('hoVaTen tenGiaoDich soDienThoai')
@@ -39,8 +46,8 @@ exports.globalSearch = async (req, res) => {
             promises.push(
                 BenhNhan.find({
                     $or: [
-                        { hoVaTen: { $regex: keyword, $options: 'i' } },
-                        { soHoSo: { $regex: keyword, $options: 'i' } }
+                        { hoVaTen: regex },
+                        { soHoSo: regex }
                     ]
                 })
                     .select('hoVaTen soHoSo namSinh gioiTinh')
@@ -53,17 +60,25 @@ exports.globalSearch = async (req, res) => {
         if (searchTypes.includes('donhang')) {
             promises.push(
                 (async () => {
+                    const orderCode = normalizeOrderCode(keyword);
+                    if (orderCode) {
+                        const exact = await orderPreview(DonHang.findOne({ maDonHang: orderCode })).lean();
+                        results.donHang = exact ? [exact] : await orderPreview(
+                            DonHang.find({ $or: exactOrderConditions(orderCode) })
+                        ).limit(5).lean();
+                        return;
+                    }
                     const [matchedNhaKhoas, matchedBenhNhans] = await Promise.all([
                         NhaKhoa.find({
                             $or: [
-                                { hoVaTen: { $regex: keyword, $options: 'i' } },
-                                { tenGiaoDich: { $regex: keyword, $options: 'i' } }
+                                { hoVaTen: regex },
+                                { tenGiaoDich: regex }
                             ]
                         }).select('_id').lean(),
                         BenhNhan.find({
                             $or: [
-                                { hoVaTen: { $regex: keyword, $options: 'i' } },
-                                { soHoSo: { $regex: keyword, $options: 'i' } }
+                                { hoVaTen: regex },
+                                { soHoSo: regex }
                             ]
                         }).select('_id').lean()
                     ]);
@@ -72,16 +87,13 @@ exports.globalSearch = async (req, res) => {
                     const bnIds = matchedBenhNhans.map(bn => bn._id);
 
                     // Truy vấn Đơn Hàng tổng hợp
-                    const donHangData = await DonHang.find({
+                    const donHangData = await orderPreview(DonHang.find({
                         $or: [
-                            { maDonHang: { $regex: keyword, $options: 'i' } },
+                            { maDonHang: regex },
                             { nhaKhoa: { $in: nkIds } },
                             { benhNhan: { $in: bnIds } }
                         ]
-                    })
-                        .populate('nhaKhoa', 'hoVaTen tenGiaoDich') // Đổ dữ liệu chuẩn để Frontend dùng
-                        .populate('benhNhan', 'hoVaTen soHoSo')
-                        .select('maDonHang nhaKhoa benhNhan trangThai')
+                    }))
                         .limit(5).lean();
 
                     results.donHang = donHangData;

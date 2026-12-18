@@ -1,3 +1,4 @@
+const { normalizeOrderCode, literalSearch, exactOrderConditions } = require("../utils/orderSearch");
 const DonHang = require("../models/DonHang");
 const BenhNhan = require("../models/BenhNhan");
 const NguoiLienHe = require("../models/NguoiLienHe");
@@ -190,8 +191,10 @@ exports.createDonHang = async (req, res) => {
 
 // Tìm kiếm text: trả về điều kiện $or theo mã đơn / nha khoa / bệnh nhân / bác sĩ / sản phẩm
 const buildSearchOr = async (search) => {
-    if (!search || !search.trim()) return null;
-    const regex = { $regex: search.trim(), $options: "i" };
+    if (typeof search !== "string" || !search.trim()) return null;
+    const orderCode = normalizeOrderCode(search);
+    if (orderCode) return exactOrderConditions(orderCode);
+    const regex = literalSearch(search.trim());
     const [nkIds, bnIds, bsIds, spIds] = await Promise.all([
         NhaKhoa.find({ $or: [{ tenGiaoDich: regex }, { hoVaTen: regex }] }).distinct("_id"),
         BenhNhan.find({ hoVaTen: regex }).distinct("_id"),
